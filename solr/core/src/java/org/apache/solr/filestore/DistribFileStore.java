@@ -609,13 +609,21 @@ public class DistribFileStore implements FileStore {
 
     Path metadataPath = _getRealPath(_getMetapath(path), solrHome);
     try (SeekableByteChannel channel =
-        Files.newByteChannel(metadataPath, StandardOpenOption.WRITE, StandardOpenOption.CREATE)) {
+        Files.newByteChannel(
+            metadataPath,
+            StandardOpenOption.WRITE,
+            StandardOpenOption.CREATE,
+            StandardOpenOption.TRUNCATE_EXISTING)) {
       channel.write(meta);
     }
     IOUtils.fsync(metadataPath, false);
 
     try (SeekableByteChannel channel =
-        Files.newByteChannel(realpath, StandardOpenOption.WRITE, StandardOpenOption.CREATE)) {
+        Files.newByteChannel(
+            realpath,
+            StandardOpenOption.WRITE,
+            StandardOpenOption.CREATE,
+            StandardOpenOption.TRUNCATE_EXISTING)) {
       channel.write(data);
     }
     IOUtils.fsync(realpath, false);

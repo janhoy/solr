@@ -126,7 +126,8 @@ public class ClusterFileStore extends JerseyResource implements ClusterFileStore
           if (response.message != null) {
             return response;
           }
-        } else if (type != FileStore.FileType.NOFILE) {
+        }
+        if (type != FileStore.FileType.NOFILE) {
           throw new SolrException(
               SolrException.ErrorCode.BAD_REQUEST, "Path already exists " + filePath);
         }

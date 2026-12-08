@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodHandles;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -219,6 +220,49 @@ public class TestDistribFileStore extends SolrCloudTestCase {
               RemoteSolrException.class,
               () -> new FileStoreApi.DeleteFile(orphanPath).process(nodeClient));
       assertEquals(400, exc.code());
+    } finally {
+      cluster.shutdown();
+    }
+  }
+
+  @Test
+  public void testUploadToExistingPathIsRejected() throws Exception {
+    MiniSolrCloudCluster cluster =
+        configureCluster(2)
+            .withJettyConfig(jetty -> jetty.enableV2(true))
+            .addConfig("conf", configset("cloud-minimal"))
+            .configure();
+    try {
+      final String path = "/package/immutable/v1.0/data.bin";
+      final byte[] original = getFileContent("runtimecode/runtimelibs.jar.bin").array();
+      final byte[] other = getFileContent("runtimecode/runtimelibs_v2.jar.bin").array();
+      assertFalse(Arrays.equals(original, other));
+
+      postFile(cluster.getSolrClient(), ByteBuffer.wrap(original), path, null);
+      UploadToFileStoreResponse rsp =
+          postFile(cluster.getSolrClient(), ByteBuffer.wrap(original), path, null);
+      assertTrue(
+          Objects.requireNonNullElse(rsp.message, "").contains("File with same metadata exists "));
+
+      RemoteSolrException e =
+          expectThrows(
+              RemoteSolrException.class,
+              () -> postFile(cluster.getSolrClient(), ByteBuffer.wrap(other), path, null));
+      assertEquals(400, e.code());
+      assertThat(e.getMessage(), containsString("Path already exists " + path));
+
+      final String sha512 = DigestUtils.sha512Hex(original);
+      for (JettySolrRunner jetty : cluster.getJettySolrRunners()) {
+        String baseUrl = jetty.getBaseURLV2().toString();
+        var resp =
+            jetty.getSolrClient().getHttpClient().GET(baseUrl + "/cluster/filestore/files" + path);
+        assertEquals(200, resp.getStatus());
+        assertArrayEquals(original, resp.getContent());
+        assertResponseValues(
+            10,
+            new Fetcher(baseUrl + "/cluster/filestore/metadata" + path + "?wt=javabin", jetty),
+            Map.of(":files:" + path + ":sha512", sha512));
+      }
     } finally {
       cluster.shutdown();
     }
